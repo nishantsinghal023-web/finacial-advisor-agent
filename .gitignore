@@ -1,0 +1,6 @@
+.env
+wealth_guru.db
+venv/
+__pycache__/
+*.pyc
+.DS_Store
