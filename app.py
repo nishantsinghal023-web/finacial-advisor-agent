@@ -15,6 +15,7 @@ import database as db
 import gemini_helper as gh
 import parsers as pr
 import document_generator as dg
+import agent as ag
 
 # Page configuration
 st.set_page_config(
@@ -229,19 +230,6 @@ with st.sidebar:
     st.markdown("Your Indian AI Wealth Manager & Guru Financial Advisor.")
     
     st.markdown("---")
-    # API Key Configuration
-    st.subheader("🔑 Google Gemini API Key")
-    key_input = st.text_input(
-        "Enter Gemini API Key",
-        value=st.session_state["gemini_key"],
-        type="password",
-        help="Required for OCR payment screenshots & AI Advisor Chat"
-    )
-    if key_input:
-        st.session_state["gemini_key"] = key_input
-        os.environ["GEMINI_API_KEY"] = key_input
-        
-    st.markdown("---")
     st.subheader("💡 Guru Profiles")
     st.markdown("""
     - **Warren Buffett**: Compound interest & value investing.
@@ -249,9 +237,6 @@ with st.sidebar:
     - **Robert Kiyosaki**: Assets vs Liabilities & passive income.
     - **Ramit Sethi**: Conscious Spending & guilt-free dining.
     """)
-    
-    st.markdown("---")
-    st.caption("Internship Project Week 1-2 Delivery • Powered by Gemini & Streamlit")
 
 # ----------------- MAIN VIEW -----------------
 st.markdown("<h1 class='main-title'>WealthGuru</h1>", unsafe_allow_html=True)
@@ -615,8 +600,8 @@ with tab_chat:
         matches = []
         for b in books:
             text = db.get_book_content(b["id"])
-            # Split into paragraphs
-            paragraphs = text.split("\n\n")
+            # Use LangChain Text Splitter to segment text into RAG chunks
+            paragraphs = gh.chunk_text_with_langchain(text)
             for para in paragraphs:
                 para_lower = para.lower()
                 matched_kws = sum(1 for kw in keywords if kw in para_lower)
@@ -639,19 +624,24 @@ with tab_chat:
         # Retrieve context
         rag_context = query_rag_context(user_prompt)
         
-        # Get AI response
-        with st.spinner(f"{guru_mode} is contemplating your request..."):
-            response_text = gh.get_advisor_response(
-                message=user_prompt,
+        # Execute stateful LangGraph Agent Workflow
+        with st.spinner(f"LangGraph Agent running 3-node state graph for {guru_mode}..."):
+            agent_result = ag.run_langgraph_advisor(
+                user_query=user_prompt,
                 guru_mode=guru_mode,
                 chat_history=chat_history,
                 context_chunks=rag_context,
                 api_key=st.session_state["gemini_key"],
                 expenses_context=expense_ctx
             )
+            response_text = agent_result["response"]
+            execution_steps = agent_result["steps"]
             
-        # Display assistant bubble
+        # Display assistant bubble with LangGraph trace
         with st.chat_message("assistant"):
+            with st.expander("🦜🕸️ LangGraph Agent Execution Graph Steps", expanded=True):
+                for step in execution_steps:
+                    st.markdown(f"- **{step}**")
             st.markdown(response_text)
         db.add_chat_message("assistant", response_text, guru_mode)
         

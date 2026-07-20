@@ -84,7 +84,7 @@ def parse_receipt_image(image_bytes, mime_type="image/jpeg", api_key=None):
         
         # Call Gemini 2.5 Flash model
         response = client.models.generate_content(
-            model='gemini-3.5-flash',
+            model='gemini-flash-lite-latest',
             contents=[image, prompt],
             config=types.GenerateContentConfig(
                 response_mime_type="application/json"
@@ -211,7 +211,7 @@ def get_advisor_response(message, guru_mode, chat_history, context_chunks=None, 
     
     try:
         response = client.models.generate_content(
-            model='gemini-3.5-flash',
+            model='gemini-flash-lite-latest',
             contents=contents,
             config=types.GenerateContentConfig(
                 system_instruction=system_instruction,
@@ -221,3 +221,20 @@ def get_advisor_response(message, guru_mode, chat_history, context_chunks=None, 
         return response.text
     except Exception as e:
         return f"Error communicating with AI Advisor: {str(e)}"
+
+def chunk_text_with_langchain(text_content, chunk_size=1000, chunk_overlap=200):
+    """
+    Uses LangChain RecursiveCharacterTextSplitter to split large PDF book contents into segments.
+    """
+    try:
+        from langchain_text_splitters import RecursiveCharacterTextSplitter
+        splitter = RecursiveCharacterTextSplitter(
+            chunk_size=chunk_size,
+            chunk_overlap=chunk_overlap,
+            separators=["\n\n", "\n", " ", ""]
+        )
+        return splitter.split_text(text_content)
+    except Exception:
+        # Fallback to standard paragraph splitting
+        return [p.strip() for p in text_content.split("\n\n") if len(p.strip()) > 50]
+
