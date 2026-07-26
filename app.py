@@ -37,6 +37,13 @@ st.markdown("""
         color: #F1F5F9;
     }
     
+    /* Hide default Streamlit deploy button and header menu in the corner */
+    header, [data-testid="stHeader"] {
+        display: none !important;
+        visibility: hidden !important;
+        height: 0px !important;
+    }
+    
     /* Elegant Title Banner */
     .main-title {
         font-size: 3.5rem !important;
