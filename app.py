@@ -708,46 +708,124 @@ with tab_books:
 
 # ----------------- TAB 6: SPLITWISE SYNC -----------------
 with tab_splitwise:
-    st.markdown("### 🤝 Splitwise Integration (Simulated)")
-    st.markdown("Synchronize group bills and settled dues with your personal Ledger.")
+    st.markdown("### 🤝 Interactive Splitwise Group Expense & Split Analysis")
+    st.markdown("Easily calculate group bill splits, visualize sharing ratios, and sync personal dues directly to your Ledger.")
     
-    # Mock groups
-    group_col1, group_col2 = st.columns(2)
+    calc_col, chart_col = st.columns([1, 1])
     
-    with group_col1:
-        st.markdown("""
-        <div class="card">
-            <h4>🏠 Roommates 2026</h4>
-            <p>Status: <span style="color:#F87171; font-weight:bold;">You owe ₹1,200</span></p>
-            <hr style="border: 0.5px solid rgba(255,255,255,0.05);">
-            <ul>
-                <li>Electricity Bill (Paid by Ajay): ₹3,600 (Your share: ₹1,200)</li>
-                <li>Internet Bill (Paid by You): ₹1,800 (Ajay owes you ₹600)</li>
-            </ul>
-        </div>
-        """, unsafe_allow_html=True)
-        
-        if st.button("Sync Electricity Share (₹1,200) to Ledger"):
-            db.add_expense(1200.0, "Bills", "Flat Electricity (Splitwise)", datetime.now().strftime("%Y-%m-%d"), "Splitwise", "HDFC", "Shared roommate expense")
-            st.toast("Synced electricity bill share!", icon="✅")
-            st.rerun()
+    with calc_col:
+        st.markdown("<div class='card'><h4>💸 Group Split Calculator</h4>", unsafe_allow_html=True)
+        with st.form("splitwise_calculator_form"):
+            bill_title = st.text_input("Bill Title", placeholder="e.g. Electricity, Zomato Dinner, Goa Taxi")
+            bill_amount = st.number_input("Total Bill Amount (₹)", min_value=0.0, step=50.0)
+            friend_name = st.text_input("Friend's Name", placeholder="e.g. Amit, Ajay, Preeti")
             
-    with group_col2:
-        st.markdown("""
-        <div class="card">
-            <h4>🌴 Road Trip to Goa</h4>
-            <p>Status: <span style="color:#34D399; font-weight:bold;">You are owed ₹10,000</span></p>
-            <hr style="border: 0.5px solid rgba(255,255,255,0.05);">
-            <ul>
-                <li>Villa Booking (Paid by You): ₹15,000 (Your share: ₹5,000)</li>
-                <li>Car Fuel (Paid by Amit): ₹3,000 (Your share: ₹1,000)</li>
-            </ul>
-        </div>
-        """, unsafe_allow_html=True)
+            payer = st.selectbox("Who Paid?", ["You paid the full bill", f"Friend ({friend_name}) paid the full bill"])
+            split_ratio = st.selectbox("Split Mode", [
+                "Split Equally (50% / 50%)",
+                "You pay 60% / Friend pays 40%",
+                "You pay 40% / Friend pays 60%",
+                "You pay 100% (Friend owes nothing)",
+                "Friend pays 100% (You owe nothing)"
+            ])
+            
+            submit_calc = st.form_submit_button("Calculate Split")
+            
+        if submit_calc and bill_amount > 0 and friend_name:
+            # Parse split ratios
+            if "Equally" in split_ratio:
+                your_ratio, friend_ratio = 0.5, 0.5
+            elif "60% / Friend pays 40%" in split_ratio:
+                your_ratio, friend_ratio = 0.6, 0.4
+            elif "40% / Friend pays 60%" in split_ratio:
+                your_ratio, friend_ratio = 0.4, 0.6
+            elif "You pay 100%" in split_ratio:
+                your_ratio, friend_ratio = 1.0, 0.0
+            else:
+                your_ratio, friend_ratio = 0.0, 1.0
+                
+            your_share = bill_amount * your_ratio
+            friend_share = bill_amount * friend_ratio
+            
+            if "You paid" in payer:
+                balance_msg = f"🎉 **{friend_name} owes you {format_rupee(friend_share)}**"
+                balance_color = "#34D399"
+                amount_to_log = your_share  # Your net personal expense
+                log_note = f"Shared bill: '{bill_title}' (Total ₹{bill_amount}). You paid, {friend_name} owes you ₹{friend_share}."
+            else:
+                balance_msg = f"⚠️ **You owe {friend_name} {format_rupee(your_share)}**"
+                balance_color = "#F87171"
+                amount_to_log = your_share  # Your net personal expense
+                log_note = f"Shared bill: '{bill_title}' (Total ₹{bill_amount}). {friend_name} paid, you owe {friend_name} ₹{your_share}."
+                
+            st.session_state["last_split_result"] = {
+                "title": bill_title,
+                "total": bill_amount,
+                "friend": friend_name,
+                "your_share": your_share,
+                "friend_share": friend_share,
+                "balance_msg": balance_msg,
+                "balance_color": balance_color,
+                "amount_to_log": amount_to_log,
+                "log_note": log_note
+            }
+            
+    # Display calculation result & chart
+    if "last_split_result" in st.session_state:
+        res = st.session_state["last_split_result"]
         
-        if st.button("Sync Your Share of Villa & Fuel (₹6,000) to Ledger"):
-            # Sync villa (₹5,000) and fuel (₹1,000)
-            db.add_expense(5000.0, "Others", "Goa Villa booking (Splitwise)", datetime.now().strftime("%Y-%m-%d"), "Splitwise", "HDFC", "Net personal share for villa")
-            db.add_expense(1000.0, "Transport", "Goa Fuel share (Splitwise)", datetime.now().strftime("%Y-%m-%d"), "Splitwise", "HDFC", "Net personal share for fuel")
-            st.toast("Synced Goa expenses!", icon="✅")
-            st.rerun()
+        with calc_col:
+            st.markdown(f"""
+            <div class="card" style="border: 1px solid {res['balance_color']};">
+                <h4>Calculation Result</h4>
+                <p style="font-size: 1.15rem; color: {res['balance_color']};">{res['balance_msg']}</p>
+                <p>Your net personal expense: <b>{format_rupee(res['your_share'])}</b></p>
+                <p>{res['friend']}'s share: <b>{format_rupee(res['friend_share'])}</b></p>
+            </div>
+            """, unsafe_allow_html=True)
+            
+            if st.button(f"📥 Sync Your Share ({format_rupee(res['amount_to_log'])}) to Ledger"):
+                db.add_expense(
+                    res["amount_to_log"],
+                    "Bills",
+                    f"{res['title']} (Splitwise)",
+                    datetime.now().strftime("%Y-%m-%d"),
+                    "Splitwise",
+                    "HDFC",
+                    res["log_note"]
+                )
+                st.toast("Successfully synced shared bill share to Ledger!", icon="✅")
+                del st.session_state["last_split_result"]
+                st.rerun()
+                
+        with chart_col:
+            st.markdown("<div class='card'><h4>📊 Sharing Breakdown</h4>", unsafe_allow_html=True)
+            fig_split = px.pie(
+                names=["Your Share", f"{res['friend']}'s Share"],
+                values=[res["your_share"], res["friend_share"]],
+                color_discrete_sequence=["#38BDF8", "#FBBF24"],
+                hole=0.4
+            )
+            fig_split.update_layout(
+                paper_bgcolor="rgba(0,0,0,0)",
+                plot_bgcolor="rgba(0,0,0,0)",
+                font_color="#E2E8F0",
+                margin=dict(t=10, b=10, l=10, r=10),
+                height=250
+            )
+            st.plotly_chart(fig_split, use_container_width=True)
+            st.markdown("</div>", unsafe_allow_html=True)
+            
+    else:
+        with chart_col:
+            st.info("Input transaction details and click Calculate to visualize group split sharing dynamics.")
+            
+    # List of group expenses currently tracked
+    st.markdown("---")
+    st.markdown("#### 🤝 Group Expense Ledger Logs")
+    
+    splitwise_expenses = df_expenses[df_expenses["source"] == "Splitwise"]
+    if len(splitwise_expenses) > 0:
+        st.dataframe(splitwise_expenses[["id", "date", "merchant", "amount", "notes"]], use_container_width=True)
+    else:
+        st.info("No Splitwise group entries synced yet. Use the calculator above to sync a group bill.")
