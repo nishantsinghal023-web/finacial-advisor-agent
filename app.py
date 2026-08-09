@@ -227,8 +227,19 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 # ----------------- SESSION STATE -----------------
-if "gemini_key" not in st.session_state:
-    st.session_state["gemini_key"] = os.environ.get("GEMINI_API_KEY", "")
+if "gemini_key" not in st.session_state or not st.session_state["gemini_key"]:
+    key = os.environ.get("GEMINI_API_KEY", "")
+    if not key:
+        try:
+            if "GEMINI_API_KEY" in st.secrets:
+                key = st.secrets["GEMINI_API_KEY"]
+            elif "gemini_key" in st.secrets:
+                key = st.secrets["gemini_key"]
+        except Exception:
+            pass
+    st.session_state["gemini_key"] = key
+    if key:
+        os.environ["GEMINI_API_KEY"] = key
 
 # ----------------- SIDEBAR -----------------
 with st.sidebar:
