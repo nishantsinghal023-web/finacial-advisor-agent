@@ -250,13 +250,14 @@ st.markdown("<h1 class='main-title'>WealthGuru</h1>", unsafe_allow_html=True)
 st.markdown("<p style='font-size:1.15rem; color:#94A3B8;'>AI Financial Planner & Expense Tracker (Indian Financial Context)</p>", unsafe_allow_html=True)
 
 # Main Navigation Tabs
-tab_dash, tab_ledger, tab_ocr, tab_chat, tab_books, tab_splitwise = st.tabs([
+tab_dash, tab_ledger, tab_ocr, tab_chat, tab_books, tab_splitwise, tab_tax = st.tabs([
     "📊 Dashboard", 
     "💸 Expense Ledger", 
     "📸 Screenshot Scanner (OCR)", 
     "💬 AI Guru Advisor", 
     "📚 Book Ingestion", 
-    "🤝 Splitwise Sync"
+    "🤝 Splitwise Sync",
+    "🇮🇳 Tax & SIP Planner"
 ])
 
 # Fetch expenses from DB
@@ -680,7 +681,7 @@ with tab_chat:
 
 # ----------------- TAB 5: BOOK INGESTION (RAG) -----------------
 with tab_books:
-    st.markdown("### 📚 Financial Literature Library (RAG)")
+    st.markdown("### 📚 Financial Literature Library")
     st.markdown("Upload reference finance books or tax documents (PDF). WealthGuru will parse them and reference their strategies during advice sessions.")
     
     book_file = st.file_uploader("Upload Finance PDF Book", type=["pdf"])
@@ -836,3 +837,211 @@ with tab_splitwise:
         st.dataframe(splitwise_expenses[["id", "date", "merchant", "amount", "notes"]], use_container_width=True)
     else:
         st.info("No Splitwise group entries synced yet. Use the calculator above to sync a group bill.")
+
+# ----------------- TAX CALCULATION HELPERS -----------------
+def calculate_old_regime_tax(gross_income, deductions_80c, deductions_80d, deductions_nps, deductions_home_loan):
+    std_ded = 50000.0
+    ded_80c = min(deductions_80c, 150000.0)
+    ded_80d = min(deductions_80d, 50000.0)
+    ded_nps = min(deductions_nps, 50000.0)
+    ded_hl = min(deductions_home_loan, 200000.0)
+    
+    total_deductions = std_ded + ded_80c + ded_80d + ded_nps + ded_hl
+    taxable_income = max(0.0, gross_income - total_deductions)
+    
+    if taxable_income <= 500000.0:
+        return 0.0, taxable_income, total_deductions
+        
+    temp_income = taxable_income
+    tax = 0.0
+    if temp_income > 250000:
+        tax += min(temp_income - 250000, 250000) * 0.05
+    if temp_income > 500000:
+        tax += min(temp_income - 500000, 500000) * 0.20
+    if temp_income > 1000000:
+        tax += (temp_income - 1000000) * 0.30
+        
+    cess = tax * 0.04
+    total_tax = tax + cess
+    return total_tax, taxable_income, total_deductions
+
+def calculate_new_regime_tax(gross_income):
+    std_ded = 75000.0
+    taxable_income = max(0.0, gross_income - std_ded)
+    
+    if taxable_income <= 700000.0:
+        return 0.0, taxable_income, std_ded
+        
+    temp_income = taxable_income
+    tax = 0.0
+    if temp_income > 300000:
+        tax += min(temp_income - 300000, 400000) * 0.05
+    if temp_income > 700000:
+        tax += min(temp_income - 700000, 300000) * 0.10
+    if temp_income > 1000000:
+        tax += min(temp_income - 1000000, 200000) * 0.15
+    if temp_income > 1200000:
+        tax += min(temp_income - 1200000, 300000) * 0.20
+    if temp_income > 1500000:
+        tax += (temp_income - 1500000) * 0.30
+        
+    cess = tax * 0.04
+    total_tax = tax + cess
+    return total_tax, taxable_income, std_ded
+
+# ----------------- TAB 7: INDIAN TAX & SIP PLANNER -----------------
+with tab_tax:
+    st.markdown("### 🇮🇳 Indian Tax & SIP Planner")
+    st.markdown("Make optimal tax-saving choices under Indian tax laws and plan your Systematic Investment Plans (SIP) for compounding wealth.")
+    
+    tax_section, sip_section = st.tabs(["📊 Tax Regime Optimizer", "🎯 SIP Goal Planner"])
+    
+    with tax_section:
+        st.markdown("#### Old vs. New Tax Regime Optimizer (FY 2025-26)")
+        st.markdown("Input your gross income and tax-saving investments to check which regime works best for you.")
+        
+        tax_col1, tax_col2 = st.columns([1, 1])
+        
+        with tax_col1:
+            st.markdown("<div class='card'><h4>💼 Income & Investments</h4>", unsafe_allow_html=True)
+            gross_inc = st.number_input("Gross Annual Salary (₹)", min_value=0.0, value=1200000.0, step=50000.0)
+            
+            with st.expander("Deductions for Old Regime (80C, 80D, etc.)", expanded=True):
+                ded_80c = st.number_input("Section 80C (PPF, ELSS, EPF, LIC) (₹)", min_value=0.0, value=150000.0, max_value=150000.0, step=10000.0, help="Max Limit: ₹1.5 Lakhs")
+                ded_80d = st.number_input("Section 80D (Health Insurance) (₹)", min_value=0.0, value=25000.0, max_value=50000.0, step=5000.0, help="Max Limit: ₹25,000 for self, ₹50,000 including senior parents")
+                ded_nps = st.number_input("Section 80CCD(1B) (NPS Extra contribution) (₹)", min_value=0.0, value=0.0, max_value=50000.0, step=5000.0, help="Max extra limit: ₹50,000")
+                ded_hl = st.number_input("Section 24(b) (Home Loan Interest) (₹)", min_value=0.0, value=0.0, max_value=200000.0, step=10000.0, help="Max Limit: ₹2 Lakhs")
+            
+            st.markdown("</div>", unsafe_allow_html=True)
+            
+        old_tax, old_taxable, old_ded = calculate_old_regime_tax(gross_inc, ded_80c, ded_80d, ded_nps, ded_hl)
+        new_tax, new_taxable, new_ded = calculate_new_regime_tax(gross_inc)
+        
+        with tax_col2:
+            st.markdown("<div class='card'><h4>📊 Comparison & Recommendation</h4>", unsafe_allow_html=True)
+            
+            diff = abs(old_tax - new_tax)
+            if old_tax < new_tax:
+                st.markdown(f"""
+                <div style="background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.3); padding: 12px; border-radius: 10px; color: #34D399; font-weight: bold; font-size: 1rem; margin-bottom: 20px;">
+                    💡 Recommend: OLD REGIME (Saves {format_rupee(diff)} annually!)
+                </div>
+                """, unsafe_allow_html=True)
+            elif new_tax < old_tax:
+                st.markdown(f"""
+                <div style="background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.3); padding: 12px; border-radius: 10px; color: #34D399; font-weight: bold; font-size: 1rem; margin-bottom: 20px;">
+                    💡 Recommend: NEW REGIME (Saves {format_rupee(diff)} annually!)
+                </div>
+                """, unsafe_allow_html=True)
+            else:
+                st.markdown("""
+                <div style="background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.3); padding: 12px; border-radius: 10px; color: #38BDF8; font-weight: bold; font-size: 1rem; margin-bottom: 20px;">
+                    💡 Recommend: Both regimes result in equal tax payable!
+                </div>
+                """, unsafe_allow_html=True)
+                
+            fig_tax = go.Figure(data=[
+                go.Bar(name='Old Regime', x=['Taxable Income', 'Total Tax Payable'], y=[old_taxable, old_tax], marker_color='#818CF8'),
+                go.Bar(name='New Regime', x=['Taxable Income', 'Total Tax Payable'], y=[new_taxable, new_tax], marker_color='#38BDF8')
+            ])
+            fig_tax.update_layout(
+                barmode='group',
+                paper_bgcolor="rgba(0,0,0,0)",
+                plot_bgcolor="rgba(0,0,0,0)",
+                font_color="#E2E8F0",
+                margin=dict(t=10, b=10, l=10, r=10),
+                height=220,
+                legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1)
+            )
+            st.plotly_chart(fig_tax, use_container_width=True)
+            st.markdown("</div>", unsafe_allow_html=True)
+            
+        st.markdown("<div class='card'><h4>📋 Tax Computation Sheet</h4>", unsafe_allow_html=True)
+        comparison_df = pd.DataFrame({
+            "Particulars": ["Gross Income", "Total Deductions Allowed", "Net Taxable Income", "Net Tax Payable (with Cess)"],
+            "Old Regime (₹)": [f"₹{gross_inc:,.2f}", f"₹{old_ded:,.2f}", f"₹{old_taxable:,.2f}", f"₹{old_tax:,.2f}"],
+            "New Regime (₹)": [f"₹{gross_inc:,.2f}", f"₹{new_ded:,.2f}", f"₹{new_taxable:,.2f}", f"₹{new_tax:,.2f}"]
+        })
+        st.table(comparison_df)
+        st.markdown("</div>", unsafe_allow_html=True)
+        
+    with sip_section:
+        st.markdown("#### 🎯 Mutual Fund SIP & Goal Planner")
+        st.markdown("Calculate the monthly investment required to reach your key financial goals.")
+        
+        sip_col1, sip_col2 = st.columns([1, 1])
+        
+        with sip_col1:
+            st.markdown("<div class='card'><h4>🎯 Goal Definition</h4>", unsafe_allow_html=True)
+            goal_name = st.text_input("Goal Name", value="Buy a House")
+            target_amt = st.number_input("Target Wealth Amount (₹)", min_value=1000.0, value=2500000.0, step=50000.0)
+            horizon_yrs = st.slider("Time Horizon (Years)", min_value=1, max_value=30, value=10)
+            exp_return = st.slider("Expected Annual Return (%)", min_value=5, max_value=20, value=12)
+            st.markdown("</div>", unsafe_allow_html=True)
+            
+        r = exp_return / 100.0
+        i_rate = r / 12.0
+        n_months = horizon_yrs * 12
+        
+        compounding_factor = (((1.0 + i_rate) ** n_months - 1.0) / i_rate) * (1.0 + i_rate)
+        required_sip = target_amt / compounding_factor
+        
+        total_invested = required_sip * n_months
+        wealth_gain = target_amt - total_invested
+        
+        with sip_col2:
+            st.markdown("<div class='card'><h4>📈 SIP Requirements</h4>", unsafe_allow_html=True)
+            st.markdown(f"To reach **{goal_name}** target of **{format_rupee(target_amt)}** in {horizon_yrs} years:")
+            st.markdown(f"Required Monthly SIP: <span style='font-size:1.8rem; color:#FBBF24; font-weight:800;'>{format_rupee(required_sip)}</span>", unsafe_allow_html=True)
+            st.markdown(f"Total Principal Invested: **{format_rupee(total_invested)}**")
+            st.markdown(f"Estimated Compounded Wealth Gain: **{format_rupee(wealth_gain)}**")
+            st.markdown("</div>", unsafe_allow_html=True)
+            
+        sip_chart_col1, sip_chart_col2 = st.columns(2)
+        with sip_chart_col1:
+            st.markdown("<div class='card'><h4>📊 Wealth Share</h4>", unsafe_allow_html=True)
+            fig_sip_share = px.pie(
+                names=["Principal Invested", "Compounded Gain"],
+                values=[total_invested, wealth_gain],
+                color_discrete_sequence=["#818CF8", "#FBBF24"],
+                hole=0.4
+            )
+            fig_sip_share.update_layout(
+                paper_bgcolor="rgba(0,0,0,0)",
+                plot_bgcolor="rgba(0,0,0,0)",
+                font_color="#E2E8F0",
+                margin=dict(t=10, b=10, l=10, r=10),
+                height=220
+            )
+            st.plotly_chart(fig_sip_share, use_container_width=True)
+            st.markdown("</div>", unsafe_allow_html=True)
+            
+        with sip_chart_col2:
+            st.markdown("<div class='card'><h4>📈 Projected Growth Timeline</h4>", unsafe_allow_html=True)
+            years = list(range(1, horizon_yrs + 1))
+            principal_prog = []
+            growth_prog = []
+            for y in years:
+                m_count = y * 12
+                c_factor = (((1.0 + i_rate) ** m_count - 1.0) / i_rate) * (1.0 + i_rate)
+                total_val = required_sip * c_factor
+                princ = required_sip * m_count
+                principal_prog.append(princ)
+                growth_prog.append(total_val)
+                
+            fig_sip_prog = go.Figure()
+            fig_sip_prog.add_trace(go.Scatter(x=years, y=principal_prog, name='Principal Invested', line=dict(color='#818CF8', width=2)))
+            fig_sip_prog.add_trace(go.Scatter(x=years, y=growth_prog, name='Total Expected Value', line=dict(color='#FBBF24', width=3)))
+            fig_sip_prog.update_layout(
+                paper_bgcolor="rgba(0,0,0,0)",
+                plot_bgcolor="rgba(0,0,0,0)",
+                font_color="#E2E8F0",
+                margin=dict(t=10, b=10, l=10, r=10),
+                height=220,
+                xaxis_title="Years",
+                yaxis_title="Value (₹)",
+                legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1)
+            )
+            st.plotly_chart(fig_sip_prog, use_container_width=True)
+            st.markdown("</div>", unsafe_allow_html=True)
+

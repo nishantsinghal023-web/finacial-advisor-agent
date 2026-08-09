@@ -46,13 +46,20 @@ def indian_compliance_node(state: FinancialAdvisorState) -> Dict[str, Any]:
     
     raw_response = state.get("guru_reasoning", "")
     
-    # Append structured compliance note if applicable
-    compliance_suffix = ""
-    if "80c" not in raw_response.lower() and ("tax" in state["user_query"].lower() or "invest" in state["user_query"].lower()):
-        compliance_suffix = "\n\n---\n📌 **Indian Financial Context Note**: Remember to optimize Section 80C tax deductions (ELSS Mutual Funds, PPF, NPS) up to ₹1.5 Lakhs annually."
-        
-    final_resp = raw_response + compliance_suffix
+    # Compile Indian-specific recommendations
+    rec_box = "\n\n---\n### 🇮🇳 WealthGuru Indian Personal Finance Guardrails\n"
+    rec_box += "* **Section 80C Tax Savings**: Maximize your ₹1.5 Lakhs annual deduction limit:\n"
+    rec_box += "  - **ELSS Mutual Funds**: Best for wealth growth (lowest lock-in of 3 years, expected return ~12-14%).\n"
+    rec_box += "  - **PPF (Public Provident Fund)**: Safe, risk-free compounding (7.1% interest, sovereign guarantee, EEE tax status).\n"
+    rec_box += "* **Systematic Investment Plan (SIP)**: Maintain a monthly SIP rate of 20-30% of your net income. Route through diversified Flexi-cap or Nifty Index funds.\n"
+    rec_box += "* **Emergency Buffer**: Ensure at least 6 months of average expenditures are held in liquid mutual funds or high-yield savings.\n"
     
+    # If the user asks about tax, saving, investments, or specific accounts, append the recommendations block
+    final_resp = raw_response
+    user_q = state["user_query"].lower()
+    if any(k in user_q for k in ["tax", "invest", "save", "elss", "ppf", "sip", "scheme", "deduction"]):
+        final_resp = raw_response + rec_box
+        
     return {
         "final_response": final_resp,
         "execution_steps": steps
