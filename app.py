@@ -262,7 +262,10 @@ tab_dash, tab_ledger, tab_ocr, tab_chat, tab_books, tab_splitwise, tab_tax = st.
 
 # Fetch expenses from DB
 all_expenses = db.get_all_expenses()
-df_expenses = pd.DataFrame(all_expenses)
+if len(all_expenses) == 0:
+    df_expenses = pd.DataFrame(columns=["id", "amount", "category", "merchant", "date", "source", "bank", "notes"])
+else:
+    df_expenses = pd.DataFrame(all_expenses)
 
 # Helper to format Indian Rupee
 def format_rupee(val):
